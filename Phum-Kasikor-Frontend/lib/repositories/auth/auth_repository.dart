@@ -64,13 +64,53 @@ class AuthRepository {
     }
   }
 
+  Future<ApiResponse<Map<String, dynamic>>> forgotPassword({
+    String? email,
+    String? phone,
+  }) async {
+    try {
+      final response = await ApiClient.post('auth/forgot-password', {
+        if (email != null && email.isNotEmpty) 'email': email,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      });
+      if (response is! Map) {
+        throw ApiException(500, 'Invalid password reset response.');
+      }
+      // The backend currently returns a reset token in the response. Keep it
+      // in memory only; it is not the user's Sanctum authentication token.
+      return ApiResponse.success(Map<String, dynamic>.from(response));
+    } on ApiException catch (error) {
+      return ApiResponse.failure(error.message, errors: error.errors);
+    }
+  }
+
+  Future<ApiResponse<String>> resetPassword({
+    required String token,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    try {
+      final response = await ApiClient.post('auth/reset-password', {
+        'token': token,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      });
+      final message = response is Map
+          ? response['message']?.toString() ?? 'Password reset successfully.'
+          : 'Password reset successfully.';
+      return ApiResponse.success(message);
+    } on ApiException catch (error) {
+      return ApiResponse.failure(error.message, errors: error.errors);
+    }
+  }
+
   /// Returns the user plus whether they're brand new (needs onboarding)
   /// or existing (goes straight into the app).
-  Future<ApiResponse<Map<String, dynamic>>> firebaseLogin({
+  Future<ApiResponse<Map<String, dynamic>>> googleLogin({
     required String idToken,
   }) async {
     try {
-      final json = await ApiClient.post('auth/firebase/verify', {
+      final json = await ApiClient.post('auth/google/verify', {
         'id_token': idToken,
       });
       await TokenStorage.saveToken(json['token']);
@@ -162,7 +202,7 @@ class AuthRepository {
 
   Future<void> logout() async {
     try {
-      await ApiClient.post('profile/logout');
+      await ApiClient.post('logout');
     } on ApiException {
       // Even if the server call fails (e.g. token already expired),
       // clear local state so the user isn't stuck.

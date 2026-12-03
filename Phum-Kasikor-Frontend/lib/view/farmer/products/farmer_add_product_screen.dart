@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:phum_kasikors/controller/farmer/product_controller.dart';
 import 'package:phum_kasikors/controller/farmer/farm_controller.dart';
+import 'package:phum_kasikors/controller/farmer/product_category_controller.dart';
 import 'package:phum_kasikors/model/farmer/product_model.dart';
 import 'package:phum_kasikors/view/farmer/farmer_design.dart';
 import 'package:phum_kasikors/view/farmer/products/farmer_product_detail_screen.dart';
@@ -27,10 +28,12 @@ class _FarmerAddProductScreenState
     extends State<FarmerAddProductScreen> {
   late final FarmerProductController controller;
   late final FarmController farmController;
+  late final ProductCategoryController categoryController;
 
   final ImagePicker _imagePicker = ImagePicker();
 
-  File? _selectedImage;
+  final List<File> _selectedImages = [];
+  static const int _maxImages = 5;
 
   // ============================================================
   // FORM
@@ -56,38 +59,11 @@ class _FarmerAddProductScreenState
   DateTime? _harvestDate;
 
   bool _isSaving = false;
+  bool _isLoadingCategories = true;
 
   // ============================================================
   // OPTIONS
   // ============================================================
-
-  final List<_CategoryOption> _categories = const [
-    _CategoryOption(
-      id: '1',
-      name: 'Vegetables',
-      icon: Icons.eco_outlined,
-    ),
-    _CategoryOption(
-      id: '2',
-      name: 'Fruits',
-      icon: Icons.apple_outlined,
-    ),
-    _CategoryOption(
-      id: '3',
-      name: 'Rice & Grains',
-      icon: Icons.grass_outlined,
-    ),
-    _CategoryOption(
-      id: '4',
-      name: 'Herbs',
-      icon: Icons.spa_outlined,
-    ),
-    _CategoryOption(
-      id: '5',
-      name: 'Other',
-      icon: Icons.more_horiz,
-    ),
-  ];
 
   final List<String> _units = const [
     'kg',
@@ -123,10 +99,34 @@ class _FarmerAddProductScreenState
         ? Get.find<FarmController>()
         : Get.put(FarmController());
 
+    categoryController = Get.isRegistered<ProductCategoryController>()
+        ? Get.find<ProductCategoryController>()
+        : Get.put(ProductCategoryController());
+
     debugPrint('========================================');
     debugPrint('FARMER ADD PRODUCT SCREEN');
     debugPrint('Passed farm ID: ${widget.farmId}');
     debugPrint('========================================');
+
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    String? farmId = widget.farmId?.trim();
+
+    if (farmId == null || farmId.isEmpty || farmId == 'null') {
+      farmId = await farmController.ensureFarmId();
+    }
+
+    if (farmId != null && farmId.isNotEmpty) {
+      await categoryController.loadCategories(farmId);
+    }
+
+    if (mounted) {
+      setState(() {
+        _isLoadingCategories = false;
+      });
+    }
   }
 
   // ============================================================
@@ -182,7 +182,7 @@ class _FarmerAddProductScreenState
                 const SizedBox(height: 22),
 
                 const Text(
-                  'Add Product Photo',
+                  'Add Product Photos',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -192,9 +192,9 @@ class _FarmerAddProductScreenState
 
                 const SizedBox(height: 6),
 
-                const Text(
-                  'Take a photo or choose one from your gallery.',
-                  style: TextStyle(
+                Text(
+                  'Add up to $_maxImages photos. Take a photo or choose from your gallery.',
+                  style: const TextStyle(
                     fontSize: 13,
                     color: Color(0xFF78909C),
                   ),
@@ -223,10 +223,10 @@ class _FarmerAddProductScreenState
                       child: _ImageSourceButton(
                         icon: Icons.photo_library_outlined,
                         title: 'Gallery',
-                        subtitle: 'Choose photo',
+                        subtitle: 'Choose photos',
                         onTap: () async {
                           Navigator.pop(context);
-                          await _pickFromGallery();
+                          await _pickMultipleFromGallery();
                         },
                       ),
                     ),
@@ -251,8 +251,13 @@ class _FarmerAddProductScreenState
 
       if (image == null) return;
 
+      if (_selectedImages.length >= _maxImages) {
+        _showError('Maximum of $_maxImages images allowed.');
+        return;
+      }
+
       setState(() {
-        _selectedImage = File(image.path);
+        _selectedImages.add(File(image.path));
       });
 
       debugPrint(
@@ -267,23 +272,29 @@ class _FarmerAddProductScreenState
     }
   }
 
-  Future<void> _pickFromGallery() async {
+  Future<void> _pickMultipleFromGallery() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
+      final List<XFile> images = await _imagePicker.pickMultiImage(
         imageQuality: 85,
         maxWidth: 1600,
         maxHeight: 1600,
       );
 
-      if (image == null) return;
+      if (images.isEmpty) return;
+
+      final remainingSlots = _maxImages - _selectedImages.length;
+      final imagesToAdd = images.take(remainingSlots).toList();
+
+      if (imagesToAdd.length < images.length) {
+        _showError('Maximum of $_maxImages images allowed. Only first $_maxImages selected.');
+      }
 
       setState(() {
-        _selectedImage = File(image.path);
+        _selectedImages.addAll(imagesToAdd.map((e) => File(e.path)));
       });
 
       debugPrint(
-        'SELECTED GALLERY IMAGE: ${image.path}',
+        'SELECTED ${imagesToAdd.length} GALLERY IMAGES',
       );
     } catch (e) {
       debugPrint('GALLERY ERROR: $e');
@@ -294,9 +305,9 @@ class _FarmerAddProductScreenState
     }
   }
 
-  void _removeImage() {
+  void _removeImage(int index) {
     setState(() {
-      _selectedImage = null;
+      _selectedImages.removeAt(index);
     });
   }
 
@@ -441,7 +452,7 @@ class _FarmerAddProductScreenState
         'FARMING METHOD: $_selectedFarmingMethod',
       );
       debugPrint(
-        'IMAGE: ${_selectedImage?.path ?? 'NO IMAGE'}',
+        'IMAGES: ${_selectedImages.length} selected',
       );
       debugPrint('========================================');
 
@@ -486,17 +497,22 @@ class _FarmerAddProductScreenState
       debugPrint('========================================');
 
       // ========================================================
-      // UPLOAD IMAGE
+      // UPLOAD IMAGES
       // ========================================================
 
-      if (_selectedImage != null) {
+      bool allImagesUploaded = true;
+      int uploadedCount = 0;
+
+      for (int i = 0; i < _selectedImages.length; i++) {
+        final imageFile = _selectedImages[i];
+
         debugPrint('========================================');
-        debugPrint('UPLOADING PRODUCT IMAGE');
+        debugPrint('UPLOADING PRODUCT IMAGE ${i + 1}/${_selectedImages.length}');
         debugPrint(
           'PRODUCT ID: ${product.id}',
         );
         debugPrint(
-          'IMAGE: ${_selectedImage!.path}',
+          'IMAGE: ${imageFile.path}',
         );
         debugPrint('========================================');
 
@@ -504,33 +520,43 @@ class _FarmerAddProductScreenState
             await controller.uploadProductImage(
           farmId: resolvedFarmId,
           productId: product.id,
-          imageFile: _selectedImage!,
+          imageFile: imageFile,
         );
 
         if (!mounted) return;
 
         if (!imageUploaded) {
-          Get.back(result: true);
-
-          Get.snackbar(
-            'Product added',
-            'Product was created, but the photo could not be uploaded.',
-            snackPosition: SnackPosition.BOTTOM,
-            margin: const EdgeInsets.all(16),
-            backgroundColor: Colors.orange.shade700,
-            colorText: Colors.white,
-            icon: const Icon(
-              Icons.warning_amber_rounded,
-              color: Colors.white,
-            ),
+          allImagesUploaded = false;
+          debugPrint('IMAGE UPLOAD FAILED: ${imageFile.path}');
+        } else {
+          uploadedCount++;
+          debugPrint(
+            'PRODUCT IMAGE UPLOADED SUCCESSFULLY',
           );
-
-          return;
         }
+      }
 
-        debugPrint(
-          'PRODUCT IMAGE UPLOADED SUCCESSFULLY',
+      if (!mounted) return;
+
+      if (!allImagesUploaded) {
+        Get.back(result: true);
+
+        Get.snackbar(
+          'Product added',
+          uploadedCount > 0
+              ? 'Product was created, but ${_selectedImages.length - uploadedCount} of ${_selectedImages.length} photos could not be uploaded.'
+              : 'Product was created, but no photos could be uploaded.',
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: Colors.orange.shade700,
+          colorText: Colors.white,
+          icon: const Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.white,
+          ),
         );
+
+        return;
       }
 
       // ========================================================
@@ -541,8 +567,8 @@ if (!mounted) return;
 
 Get.snackbar(
   'Product added',
-  _selectedImage != null
-      ? '${_nameController.text.trim()} and its photo were added.'
+  _selectedImages.isNotEmpty
+      ? '${_nameController.text.trim()} and ${_selectedImages.length} photo${_selectedImages.length == 1 ? '' : 's'} were added.'
       : '${_nameController.text.trim()} is now in your products.',
   snackPosition: SnackPosition.BOTTOM,
   margin: const EdgeInsets.all(16),
@@ -849,13 +875,26 @@ await Get.off(
       crossAxisAlignment:
           CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Product photo',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF263238),
-          ),
+        Row(
+          children: [
+            const Text(
+              'Product photos',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF263238),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '(${_selectedImages.length}/$_maxImages)',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF78909C),
+              ),
+            ),
+          ],
         ),
 
         const SizedBox(height: 5),
@@ -870,153 +909,146 @@ await Get.off(
 
         const SizedBox(height: 14),
 
-        GestureDetector(
-          onTap: _isSaving
-              ? null
-              : _showImagePicker,
-          child: Container(
-            width: double.infinity,
-            height: 220,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius:
-                  BorderRadius.circular(22),
-              border: Border.all(
-                color: _selectedImage == null
-                    ? const Color(0xFFE0E5E1)
-                    : FarmerDesign.primary,
-                width: _selectedImage == null
-                    ? 1
-                    : 2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black
-                      .withValues(alpha: 0.035),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        _buildImageGrid(),
+      ],
+    );
+  }
+
+  Widget _buildImageGrid() {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+        childAspectRatio: 1,
+      ),
+      itemCount: _selectedImages.length < _maxImages
+          ? _selectedImages.length + 1
+          : _selectedImages.length,
+      itemBuilder: (context, index) {
+        if (index == _selectedImages.length) {
+          return _buildAddImageButton();
+        }
+        return _buildSelectedImageItem(index);
+      },
+    );
+  }
+
+  Widget _buildAddImageButton() {
+    return GestureDetector(
+      onTap: _isSaving
+          ? null
+          : _showImagePicker,
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFFE0E5E1),
+            width: 1,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.035),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-            child: _selectedImage == null
-                ? _buildEmptyPhoto()
-                : _buildSelectedPhoto(),
-          ),
+          ],
         ),
-      ],
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: FarmerDesign.primaryLight,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(
+                Icons.add_a_photo_outlined,
+                size: 28,
+                color: FarmerDesign.primary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Add photo',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF263238),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildEmptyPhoto() {
-    return Column(
-      mainAxisAlignment:
-          MainAxisAlignment.center,
-      children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            color: FarmerDesign.primaryLight,
-            borderRadius:
-                BorderRadius.circular(20),
-          ),
-          child: const Icon(
-            Icons.add_a_photo_outlined,
-            size: 32,
-            color: FarmerDesign.primary,
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        const Text(
-          'Add a product photo',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF263238),
-          ),
-        ),
-
-        const SizedBox(height: 5),
-
-        const Text(
-          'Tap here to take a photo or choose from gallery',
-          style: TextStyle(
-            fontSize: 12,
-            color: Color(0xFF78909C),
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSelectedPhoto() {
+  Widget _buildSelectedImageItem(int index) {
     return Stack(
       fit: StackFit.expand,
       children: [
         ClipRRect(
-          borderRadius:
-              BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           child: Image.file(
-            _selectedImage!,
+            _selectedImages[index],
             fit: BoxFit.cover,
           ),
         ),
 
         Positioned(
-          top: 12,
-          right: 12,
+          top: 8,
+          right: 8,
           child: GestureDetector(
-            onTap: _removeImage,
+            onTap: () => _removeImage(index),
             child: Container(
-              width: 40,
-              height: 40,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
-                color: Colors.black
-                    .withValues(alpha: 0.65),
+                color: Colors.black.withValues(alpha: 0.65),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.close,
                 color: Colors.white,
-                size: 21,
+                size: 18,
               ),
             ),
           ),
         ),
 
         Positioned(
-          left: 12,
-          bottom: 12,
+          left: 8,
+          bottom: 8,
           child: Container(
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 8,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 4,
             ),
             decoration: BoxDecoration(
-              color: Colors.black
-                  .withValues(alpha: 0.65),
-              borderRadius:
-                  BorderRadius.circular(12),
+              color: Colors.black.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: const Row(
-              mainAxisSize:
-                  MainAxisSize.min,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
+                const Icon(
                   Icons.check_circle,
                   color: Colors.white,
-                  size: 17,
+                  size: 14,
                 ),
-                SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Text(
-                  'Photo selected',
-                  style: TextStyle(
+                  '${index + 1}',
+                  style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1060,25 +1092,65 @@ await Get.off(
   // ============================================================
 
   Widget _buildCategorySelector() {
-    return _FieldContainer(
-      child: DropdownButtonFormField<String>(
-        initialValue: _selectedCategory,
-        decoration: _inputDecoration(
-          label: 'Category',
-          hint: 'Choose a category',
-          icon: Icons.category_outlined,
-        ),
-        icon: const Icon(
-          Icons.keyboard_arrow_down_rounded,
-        ),
-        items: _categories.map(
-          (category) {
+    return Obx(() {
+      if (_isLoadingCategories || categoryController.isLoading.value) {
+        return _FieldContainer(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+            decoration: BoxDecoration(
+              color: FarmerDesign.background,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: const Color(0xFFE0E5E1)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.category_outlined, color: FarmerDesign.primary, size: 21),
+                const SizedBox(width: 12),
+                const Text('Loading categories...', style: TextStyle(color: Color(0xFF78909C), fontSize: 15)),
+              ],
+            ),
+          ),
+        );
+      }
+
+      final categories = categoryController.categories;
+
+      if (categories.isEmpty) {
+        return _FieldContainer(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+            decoration: BoxDecoration(
+              color: FarmerDesign.background,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: const Color(0xFFE0E5E1)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.category_outlined, color: FarmerDesign.error, size: 21),
+                const SizedBox(width: 12),
+                const Text('No categories available', style: TextStyle(color: FarmerDesign.error, fontSize: 15)),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return _FieldContainer(
+        child: DropdownButtonFormField<String>(
+          initialValue: _selectedCategory,
+          decoration: _inputDecoration(
+            label: 'Category',
+            hint: 'Choose a category',
+            icon: Icons.category_outlined,
+          ),
+          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+          items: categories.map((category) {
             return DropdownMenuItem<String>(
               value: category.id,
               child: Row(
                 children: [
                   Icon(
-                    category.icon,
+                    Icons.eco_outlined,
                     size: 19,
                     color: FarmerDesign.primary,
                   ),
@@ -1087,25 +1159,23 @@ await Get.off(
                 ],
               ),
             );
+          }).toList(),
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return 'Please choose a category';
+            }
+            return null;
           },
-        ).toList(),
-        validator: (value) {
-          if (value == null ||
-              value.isEmpty) {
-            return 'Please choose a category';
-          }
-
-          return null;
-        },
-        onChanged: _isSaving
-            ? null
-            : (value) {
-                setState(() {
-                  _selectedCategory = value;
-                });
-              },
-      ),
-    );
+          onChanged: _isSaving
+              ? null
+              : (value) {
+                  setState(() {
+                    _selectedCategory = value;
+                  });
+                },
+        ),
+      );
+    });
   }
 
   // ============================================================
@@ -1780,26 +1850,6 @@ class _SectionTitle
     );
   }
 }
-
-// ================================================================
-// CATEGORY MODEL
-// ================================================================
-
-class _CategoryOption {
-  const _CategoryOption({
-    required this.id,
-    required this.name,
-    required this.icon,
-  });
-
-  final String id;
-  final String name;
-  final IconData icon;
-}
-
-// ================================================================
-// IMAGE SOURCE BUTTON
-// ================================================================
 
 class _ImageSourceButton
     extends StatelessWidget {

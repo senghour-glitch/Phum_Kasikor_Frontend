@@ -13,6 +13,8 @@ abstract class AppRoutes {
   static const verification = '/verification';
   static const profileSetup = '/profile-setup';
   static const locationSetup = '/location-setup';
+  static const forgotPassword = '/forgot-password';
+  static const resetPassword = '/reset-password';
   static const welcome = '/welcome';
 
   // ==========================================================

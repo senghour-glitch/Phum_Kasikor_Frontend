@@ -141,13 +141,13 @@ class OrderModel {
     );
   }
 
-  // ============================================================
-  // STATUS NORMALIZATION
-  // ============================================================
+// ============================================================
+// STATUS NORMALIZATION
+// ============================================================
 
-  static String _normalizeStatus(
+static String _normalizeStatus(
     dynamic value,
-  ) {
+) {
     final status = value
         ?.toString()
         .trim()
@@ -161,8 +161,6 @@ class OrderModel {
         return 'confirmed';
 
       case 'packed':
-        return 'packed';
-
       case 'preparing':
         return 'packed';
 
@@ -170,8 +168,6 @@ class OrderModel {
         return 'packed';
 
       case 'dispatched':
-        return 'dispatched';
-
       case 'out_for_delivery':
       case 'out-for-delivery':
       case 'out for delivery':
@@ -190,15 +186,15 @@ class OrderModel {
       default:
         return status ?? 'pending';
     }
-  }
+}
 
-  // ============================================================
-  // STATUS → STAGE
-  // ============================================================
+// ============================================================
+// STATUS → STAGE
+// ============================================================
 
-  static int _statusToStage(
+static int _statusToStage(
     String status,
-  ) {
+) {
     switch (status) {
       case 'pending':
         return 0;
@@ -209,17 +205,14 @@ class OrderModel {
       case 'packed':
         return 2;
 
-      case 'dispatched':
+      case 'out_for_delivery':
         return 3;
 
-      case 'out_for_delivery':
+      case 'delivered':
         return 4;
 
-      case 'delivered':
-        return 5;
-
       case 'completed':
-        return 6;
+        return 5;
 
       case 'cancelled':
         return -1;
@@ -227,13 +220,13 @@ class OrderModel {
       default:
         return 0;
     }
-  }
+}
 
-  // ============================================================
-  // DISPLAY STATUS
-  // ============================================================
+// ============================================================
+// DISPLAY STATUS
+// ============================================================
 
-  String get displayStatus {
+String get displayStatus {
     switch (status) {
       case 'pending':
         return 'Pending';
@@ -242,10 +235,7 @@ class OrderModel {
         return 'Confirmed';
 
       case 'packed':
-        return 'Packed';
-
-      case 'dispatched':
-        return 'Dispatched';
+        return 'Packed / Preparing';
 
       case 'out_for_delivery':
         return 'Out for Delivery';
@@ -262,49 +252,49 @@ class OrderModel {
       default:
         return _capitalizeStatus(status);
     }
-  }
+}
 
-  // ============================================================
-  // STATUS HELPERS
-  // ============================================================
+// ============================================================
+// STATUS HELPERS
+// ============================================================
 
-  bool get isCancelled {
+bool get isCancelled {
     return status == 'cancelled';
-  }
+}
 
-  bool get isCompleted {
+bool get isCompleted {
     return status == 'delivered' ||
         status == 'completed';
-  }
+}
 
-  bool get isActive {
+bool get isActive {
     return !isCancelled &&
         !isCompleted;
-  }
+}
 
-  bool get isPending {
+bool get isPending {
     return status == 'pending';
-  }
+}
 
-  bool get isConfirmed {
+bool get isConfirmed {
     return status == 'confirmed';
-  }
+}
 
-  bool get isPacked {
+bool get isPacked {
     return status == 'packed';
-  }
+}
 
-  bool get isDispatched {
-    return status == 'dispatched';
-  }
-
-  bool get isOutForDelivery {
+bool get isDispatched {
     return status == 'out_for_delivery';
-  }
+}
 
-  bool get isDelivered {
+bool get isOutForDelivery {
+    return status == 'out_for_delivery';
+}
+
+bool get isDelivered {
     return status == 'delivered';
-  }
+}
 
   // ============================================================
   // PAYMENT HELPERS

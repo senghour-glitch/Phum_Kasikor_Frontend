@@ -90,13 +90,9 @@ class CheckoutController extends GetxController {
 
     try {
       final response = await _service.createOrder(
-        items: cart.items
-            .map(OrderItem.fromCartItem)
-            .toList(),
         deliveryAddress: deliveryAddress.value,
         deliveryMethod: deliveryMethod.value,
         paymentMethod: payment,
-        deliveryFee: deliveryFee,
         note: orderNote.value,
       );
 

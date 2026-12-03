@@ -1,50 +1,37 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
-import 'package:phum_kasikors/core/constants/app_constants.dart';
-import 'package:phum_kasikors/core/stroage/token_stroage.dart';
+import 'package:phum_kasikors/core/network/api_client.dart';
 import 'package:phum_kasikors/model/customer/costumer_order_model.dart';
 
 class CustomerOrderService {
-  Future<Map<String, String>> _headers() async {
-    final token = await TokenStorage.getToken();
-    return {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
-  }
-
   Future<OrderResponse> getCustomerOrders({int page = 1}) async {
-    final uri = Uri.parse(
-      '${ApiConstants.baseUrl}/customer/orders?page=$page',
+    final response = await ApiClient.get(
+      'customer/orders',
+      queryParameters: {'page': page},
     );
-    final response = await http.get(uri, headers: await _headers());
-    return _handleOrderResponse(response);
+    final json = response is Map<String, dynamic>
+        ? response
+        : <String, dynamic>{};
+    // Laravel's current index action returns {success, orders}; it is not a
+    // paginated resource despite accepting the page query parameter.
+    return OrderResponse.fromJson({
+      ...json,
+      'data': json['orders'] ?? json['data'] ?? const <dynamic>[],
+    });
   }
 
   Future<OrderDetailResponse> getOrderDetail(String orderId) async {
-    final uri = Uri.parse(
-      '${ApiConstants.baseUrl}/customer/orders/$orderId',
+    final json = await ApiClient.get('customer/orders/$orderId');
+    return OrderDetailResponse.fromJson(
+      json is Map<String, dynamic> ? json : <String, dynamic>{},
     );
-    final response = await http.get(uri, headers: await _headers());
-    return _handleOrderDetailResponse(response);
   }
 
-  OrderResponse _handleOrderResponse(http.Response response) {
-    if (response.statusCode == 200) {
-      final Map<String, dynamic> json = jsonDecode(response.body);
-      return OrderResponse.fromJson(json);
-    }
-    throw Exception('Failed to load orders: ${response.statusCode}');
+  Future<Map<String, dynamic>> createOrder(Map<String, dynamic> body) async {
+    final json = await ApiClient.post('customer/orders', body);
+    return json is Map<String, dynamic> ? json : <String, dynamic>{};
   }
 
-  OrderDetailResponse _handleOrderDetailResponse(http.Response response) {
-    if (response.statusCode == 200) {
-      final Map<String, dynamic> json = jsonDecode(response.body);
-      return OrderDetailResponse.fromJson(json);
-    }
-    throw Exception('Failed to load order detail: ${response.statusCode}');
+  Future<void> cancelOrder(String orderId) async {
+    await ApiClient.post('customer/orders/$orderId/cancel', {});
   }
 }
 

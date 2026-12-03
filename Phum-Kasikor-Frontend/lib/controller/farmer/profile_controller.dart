@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import 'package:image_picker/image_picker.dart';
+import 'package:phum_kasikors/controller/auth/auth_controller.dart';
 import 'package:phum_kasikors/core/network/api_client.dart';
 import 'package:phum_kasikors/model/farmer/farmer_profile_model.dart';
 import 'package:phum_kasikors/model/farmer/user_model.dart';
@@ -318,18 +319,7 @@ Future<bool> uploadProfileImage(String imagePath) async {
   // ============================================================
 
   Future<void> logout() async {
-    try {
-      await ApiClient.post('profile/logout', {});
-    } catch (_) {
-      // Local session cleanup can be handled
-      // by the existing authentication flow.
-    }
-
-    Get.snackbar(
-      'Logout',
-      'Logged out successfully',
-      snackPosition: SnackPosition.BOTTOM,
-    );
+    await Get.find<AuthController>().logout();
   }
 
   // ============================================================

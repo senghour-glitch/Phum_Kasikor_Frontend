@@ -76,7 +76,6 @@ enum OrderStatus {
   pending,
   confirmed,
   packed,
-  dispatched,
   outForDelivery,
   delivered,
   cancelled,
@@ -92,10 +91,7 @@ extension OrderStatusExtension on OrderStatus {
         return 'Confirmed';
 
       case OrderStatus.packed:
-        return 'Packed';
-
-      case OrderStatus.dispatched:
-        return 'Dispatched';
+        return 'Packed / Preparing';
 
       case OrderStatus.outForDelivery:
         return 'Out for Delivery';
@@ -121,14 +117,15 @@ extension OrderStatusExtension on OrderStatus {
         return OrderStatus.confirmed;
 
       case 'packed':
+      case 'preparing':
+      case 'ready':
         return OrderStatus.packed;
 
       case 'dispatched':
       case 'shipping':
-        return OrderStatus.dispatched;
-
       case 'out_for_delivery':
       case 'outfordelivery':
+      case 'out for delivery':
         return OrderStatus.outForDelivery;
 
       case 'delivered':
@@ -353,9 +350,15 @@ class OrderModel {
       paymentMethod: _paymentMethodFromString(
         json['payment_method']?.toString(),
       ),
-      deliveryFee: _toDouble(
-        json['delivery_fee'],
-      ),
+      deliveryFee: json['delivery_fee'] != null
+          ? _toDouble(json['delivery_fee'])
+          : (_toDouble(json['total_amount']) -
+                    items.fold<double>(
+                      0,
+                      (sum, item) => sum + item.subtotal,
+                    ))
+                .clamp(0, double.infinity)
+                .toDouble(),
       farmName: (
         json['farm_name'] ??
         json['farmName'] ??

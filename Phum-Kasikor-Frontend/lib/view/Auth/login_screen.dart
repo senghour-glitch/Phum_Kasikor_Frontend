@@ -263,7 +263,7 @@ class LoginScreen extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () {},
+                onPressed: () => Get.toNamed(AppRoutes.forgotPassword),
                 style: TextButton.styleFrom(
                   foregroundColor: primaryGreen,
                   padding: const EdgeInsets.symmetric(

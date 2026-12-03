@@ -22,16 +22,16 @@ class _FarmerOrdersScreenState
 
   int selectedFilter = 0;
 
-  // ============================================================
-  // FILTERS
-  // ============================================================
+// ============================================================
+// FILTERS
+// ============================================================
 
-  static const List<String> filters = [
+static const List<String> filters = [
     'All',
     'Pending',
     'Confirmed',
-    'Packed',
-    'Dispatched',
+    'Packed / Preparing',
+    'Out for Delivery',
     'Delivered',
     'Cancelled',
   ];
@@ -47,11 +47,11 @@ class _FarmerOrdersScreenState
     }
   }
 
-  // ============================================================
-  // FILTERED ORDERS
-  // ============================================================
+// ============================================================
+// FILTERED ORDERS
+// ============================================================
 
-  List<OrderModel> get filteredOrders {
+List<OrderModel> get filteredOrders {
     final allOrders = controller.orders.toList();
 
     switch (selectedFilter) {
@@ -80,7 +80,6 @@ class _FarmerOrdersScreenState
         return allOrders
             .where(
               (order) =>
-                  order.status == 'dispatched' ||
                   order.status == 'out_for_delivery',
             )
             .toList();
@@ -862,7 +861,6 @@ class _StatusBadge extends StatelessWidget {
         return Colors.indigo
             .withValues(alpha: 0.12);
 
-      case 'dispatched':
       case 'out_for_delivery':
         return Colors.purple
             .withValues(alpha: 0.12);
@@ -896,7 +894,6 @@ class _StatusBadge extends StatelessWidget {
       case 'packed':
         return Colors.indigo.shade700;
 
-      case 'dispatched':
       case 'out_for_delivery':
         return Colors.purple.shade700;
 
@@ -925,10 +922,7 @@ class _StatusBadge extends StatelessWidget {
         return 'Confirmed';
 
       case 'packed':
-        return 'Packed';
-
-      case 'dispatched':
-        return 'Dispatched';
+        return 'Packed / Preparing';
 
       case 'out_for_delivery':
         return 'Out for Delivery';

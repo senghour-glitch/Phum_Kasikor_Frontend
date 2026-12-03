@@ -13,6 +13,23 @@ class CustomerCartScreen extends GetView<CartController> {
     return Scaffold(
       appBar: AppBar(title: const Text('My Cart')),
       body: Obx(() {
+        if (controller.isLoading.value) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (controller.errorMessage.value.isNotEmpty) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(controller.errorMessage.value),
+                const SizedBox(height: 12),
+                ElevatedButton(onPressed: controller.fetchCart, child: const Text('Retry')),
+              ],
+            ),
+          );
+        }
+
         if (controller.isEmpty) {
           return const Center(
             child: Column(

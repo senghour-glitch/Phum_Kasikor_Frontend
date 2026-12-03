@@ -1,4 +1,3 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -25,8 +24,6 @@ import 'package:phum_kasikors/core/routes/app_pages.dart';
 import 'package:phum_kasikors/core/routes/app_routes.dart';
 import 'package:phum_kasikors/widgets/costumer/costumer_buttom_nvb.dart';
 
-import 'firebase_options.dart';
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -34,8 +31,6 @@ Future<void> main() async {
 
   await NotificationService.initialize();
   await NotificationService.requestPermission();
-
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   Get.put(NavController(), permanent: true);
   Get.put<AuthController>(AuthController(), permanent: true);
@@ -116,7 +111,7 @@ class MyApp extends StatelessWidget {
         ),
       ),
 
-      initialRoute: AppRoutes.login,
+      initialRoute: AppRoutes.splash,
 
       getPages: AppPages.routes,
     );

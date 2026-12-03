@@ -1,10 +1,9 @@
 import 'package:get/get.dart';
-import 'package:phum_kasikors/core/stroage/token_stroage.dart';
-import 'package:phum_kasikors/core/service/customer/customer_service.dart';
+import 'package:phum_kasikors/controller/auth/auth_controller.dart';
+import 'package:phum_kasikors/core/network/api_client.dart';
+import 'package:phum_kasikors/model/farmer/user_model.dart';
 
 class ProfileController extends GetxController {
-  final CustomerService _service = CustomerService();
-
   final userName = ''.obs;
   final memberSince = ''.obs;
   final location = ''.obs;
@@ -30,16 +29,17 @@ class ProfileController extends GetxController {
       isLoading.value = true;
       errorMessage.value = '';
 
-      // The profile data can come from the auth controller or a dedicated profile endpoint
-      // For now, we'll use a basic implementation
-      final token = await TokenStorage.getToken();
-      if (token != null && token.isNotEmpty) {
-        // Profile data could be fetched from an API endpoint
-        // For now using placeholder - replace with real API call when available
-        userName.value = 'Customer';
-        memberSince.value = DateTime.now().year.toString();
-        location.value = 'Cambodia';
-      }
+      final json = await ApiClient.get('profile');
+      final user = UserModel.fromJson(
+        json is Map<String, dynamic> ? json : <String, dynamic>{},
+      );
+
+      userName.value = user.name;
+      email.value = user.email ?? '';
+      phone.value = user.phone;
+      location.value = 'Cambodia';
+      avatarUrl.value = user.imageUrl ?? '';
+      memberSince.value = DateTime.now().year.toString();
     } catch (e) {
       errorMessage.value = e.toString();
     } finally {
@@ -54,9 +54,9 @@ class ProfileController extends GetxController {
       textConfirm: 'Log Out',
       textCancel: 'Cancel',
       confirmTextColor: Get.theme.colorScheme.onError,
-      onConfirm: () {
+      onConfirm: () async {
         Get.back();
-        // Hook real sign-out / navigation-to-login here.
+        await Get.find<AuthController>().logout();
       },
     );
   }

@@ -33,6 +33,8 @@ import 'package:phum_kasikors/view/Auth/otp_screen.dart';
 import 'package:phum_kasikors/view/Auth/choose_role_screen.dart';
 import 'package:phum_kasikors/view/Auth/profile_setup_screen.dart';
 import 'package:phum_kasikors/view/Auth/location_setup_screen.dart';
+import 'package:phum_kasikors/view/Auth/forgot_password_screen.dart';
+import 'package:phum_kasikors/view/Auth/reset_password_screen.dart';
 
 // ============================================================
 // CUSTOMER VIEWS
@@ -140,7 +142,17 @@ class AppPages {
     ),
 
     GetPage(
-      name: AppRoutes.locationSetup,
+      name: AppRoutes.forgotPassword,
+      page: () => const ForgotPasswordScreen(),
+    ),
+
+    GetPage(
+      name: AppRoutes.resetPassword,
+      page: () => const ResetPasswordScreen(),
+    ),
+
+    GetPage(
+      name: AppRoutes.welcome,
       page: () => const WelcomeScreen(),
     ),
 

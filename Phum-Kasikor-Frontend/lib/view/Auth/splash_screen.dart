@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:phum_kasikors/color/color.dart';
-import 'package:phum_kasikors/controller/farmer/onboarding_controller.dart';
+import 'package:phum_kasikors/core/network/api_client.dart';
+import 'package:phum_kasikors/core/stroage/token_stroage.dart';
+import 'package:phum_kasikors/model/farmer/user_model.dart';
+import 'package:phum_kasikors/core/routes/app_routes.dart';
 
 
 class SplashScreen extends StatefulWidget {
@@ -15,13 +18,37 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 2), () {
-      Get.off(
-        () => const OnboardingScreen(),
-        transition: Transition.fadeIn,
-        duration: const Duration(milliseconds: 900),
-      );
-    });
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final token = await TokenStorage.getToken();
+    if (token == null || token.isEmpty) {
+      if (mounted) Get.offAllNamed(AppRoutes.onboarding);
+      return;
+    }
+
+    try {
+      final response = await ApiClient.get('me');
+      if (response is Map && response['user'] is Map) {
+        final user = UserModel.fromJson(
+          Map<String, dynamic>.from(response['user'] as Map),
+        );
+        await TokenStorage.saveRole(user.role.name);
+        if (mounted) {
+          Get.offAllNamed(
+            user.role == UserRole.farmer
+                ? AppRoutes.farmerHome
+                : AppRoutes.costumerHomescreen,
+          );
+        }
+        return;
+      }
+    } catch (_) {
+      // A 401 clears the invalid token in ApiClient. Network errors leave the
+      // saved token in place so the user can retry after connectivity returns.
+    }
+    if (mounted) Get.offAllNamed(AppRoutes.onboarding);
   }
 
   @override

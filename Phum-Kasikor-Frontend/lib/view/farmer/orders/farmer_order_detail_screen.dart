@@ -450,16 +450,15 @@ class _FarmerOrderDetailScreenState extends State<FarmerOrderDetailScreen> {
     );
   }
 
-  // ============================================================
-  // TIMELINE
-  // ============================================================
+// ============================================================
+// TIMELINE
+// ============================================================
 
-  Widget _buildStatusTimeline(OrderModel order) {
+Widget _buildStatusTimeline(OrderModel order) {
     const statuses = [
       'pending',
       'confirmed',
       'packed',
-      'dispatched',
       'out_for_delivery',
       'delivered',
       'completed',
@@ -527,11 +526,11 @@ class _FarmerOrderDetailScreenState extends State<FarmerOrderDetailScreen> {
     );
   }
 
-  // ============================================================
-  // MAIN ORDER ACTION
-  // ============================================================
+// ============================================================
+// MAIN ORDER ACTION
+// ============================================================
 
-  Widget _buildMainAction(OrderModel order) {
+Widget _buildMainAction(OrderModel order) {
     String? label;
     String? nextStatus;
     bool confirm = false;
@@ -548,11 +547,6 @@ class _FarmerOrderDetailScreenState extends State<FarmerOrderDetailScreen> {
         break;
 
       case 'packed':
-        label = 'Dispatch Order';
-        nextStatus = 'dispatched';
-        break;
-
-      case 'dispatched':
         label = 'Mark Out for Delivery';
         nextStatus = 'out_for_delivery';
         break;

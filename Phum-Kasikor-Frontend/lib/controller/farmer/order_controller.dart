@@ -336,13 +336,13 @@ class OrderController extends GetxController {
     }
   }
 
-  // ============================================================
-  // MOVE TO NEXT STATUS
-  // ============================================================
+// ============================================================
+// MOVE TO NEXT STATUS
+// ============================================================
 
-  Future<bool> moveToNextStatus(
+Future<bool> moveToNextStatus(
     OrderModel order,
-  ) async {
+) async {
     switch (order.status) {
       case 'pending':
         return confirmOrder(
@@ -356,12 +356,6 @@ class OrderController extends GetxController {
         );
 
       case 'packed':
-        return updateOrderStatus(
-          order.orderId,
-          'dispatched',
-        );
-
-      case 'dispatched':
         return updateOrderStatus(
           order.orderId,
           'out_for_delivery',
@@ -382,7 +376,7 @@ class OrderController extends GetxController {
       default:
         return false;
     }
-  }
+}
 
   // ============================================================
   // GET ORDER BY ID

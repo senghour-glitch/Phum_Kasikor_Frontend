@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'package:phum_kasikors/core/routes/app_routes.dart';
@@ -28,6 +27,19 @@ class AuthController extends GetxController {
   final signUpPhoneController = TextEditingController();
   final signUpEmailController = TextEditingController();
   final signUpPasswordController = TextEditingController();
+
+  // ============================================================
+  // FORGOT PASSWORD
+  // ============================================================
+
+  final forgotPasswordIdentifierController = TextEditingController();
+
+  // ============================================================
+  // RESET PASSWORD
+  // ============================================================
+
+  final resetPasswordController = TextEditingController();
+  final resetPasswordConfirmController = TextEditingController();
 
   // ============================================================
   // PROFILE
@@ -75,10 +87,8 @@ class AuthController extends GetxController {
   String? _pendingUserId;
 
   // ============================================================
-  // FIREBASE
+  // GOOGLE SIGN IN
   // ============================================================
-
-  final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
 
   late final Future<void> _googleInit;
 
@@ -179,7 +189,6 @@ class AuthController extends GetxController {
     errorMessage.value = null;
 
     try {
-      debugPrint('>>> Login identifier: $identifier');
 
       // --------------------------------------------------------
       // CALL LARAVEL
@@ -190,7 +199,6 @@ class AuthController extends GetxController {
         'password': password,
       });
 
-      debugPrint('>>> Login response: $response');
 
       if (response is! Map) {
         throw ApiException(500, 'Invalid login response from server.');
@@ -213,7 +221,6 @@ class AuthController extends GetxController {
 
       await TokenStorage.saveToken(token.toString());
 
-      debugPrint('>>> Login token saved');
 
       // --------------------------------------------------------
       // USER
@@ -227,9 +234,7 @@ class AuthController extends GetxController {
 
       final user = UserModel.fromJson(Map<String, dynamic>.from(userJson));
 
-      debugPrint('>>> Logged in user: ${user.name}');
 
-      debugPrint('>>> User role: ${user.role.name}');
 
       // --------------------------------------------------------
       // SAVE ROLE
@@ -291,7 +296,12 @@ class AuthController extends GetxController {
       return;
     }
 
-    if (!_validPhone(phone)) {
+    if (phone.isEmpty && email.isEmpty) {
+      _showError('Please enter a phone number or email address.');
+      return;
+    }
+
+    if (phone.isNotEmpty && !_validPhone(phone)) {
       _showError('Please enter a valid phone number.');
       return;
     }
@@ -324,7 +334,6 @@ class AuthController extends GetxController {
         requestBody['email'] = email;
       }
 
-      debugPrint('>>> Register request: $requestBody');
 
       // --------------------------------------------------------
       // CALL LARAVEL
@@ -332,7 +341,6 @@ class AuthController extends GetxController {
 
       final response = await ApiClient.post('auth/register', requestBody);
 
-      debugPrint('>>> Register response: $response');
 
       if (response is! Map) {
         throw ApiException(500, 'Invalid registration response from server.');
@@ -349,7 +357,6 @@ class AuthController extends GetxController {
       if (token != null && token.toString().isNotEmpty) {
         await TokenStorage.saveToken(token.toString());
 
-        debugPrint('>>> Registration token saved');
       }
 
       // --------------------------------------------------------
@@ -363,7 +370,6 @@ class AuthController extends GetxController {
 
         _pendingUserId = user.id;
 
-        debugPrint('>>> Registered user ID: $_pendingUserId');
       } else if (json['user_id'] != null) {
         _pendingUserId = json['user_id'].toString();
       } else if (json['id'] != null) {
@@ -440,7 +446,6 @@ class AuthController extends GetxController {
     errorMessage.value = null;
 
     try {
-      debugPrint('>>> Verifying OTP for user: $_pendingUserId');
 
       // --------------------------------------------------------
       // CALL LARAVEL
@@ -451,7 +456,6 @@ class AuthController extends GetxController {
         'code': otp,
       });
 
-      debugPrint('>>> OTP response: $response');
 
       // --------------------------------------------------------
       // SAVE TOKEN IF SERVER RETURNS ONE
@@ -495,14 +499,145 @@ class AuthController extends GetxController {
   // RESEND OTP
   // ============================================================
 
-  void resendOtp() {
-    resendSeconds.value = 45;
-
+  Future<void> resendOtp() async {
     Get.snackbar(
-      'Code sent',
-      'A new verification code was sent to $phone.',
+      'Resend unavailable',
+      'The server does not currently provide an OTP resend endpoint.',
       snackPosition: SnackPosition.BOTTOM,
     );
+  }
+
+  // ============================================================
+  // FORGOT PASSWORD
+  // ============================================================
+
+  Future<void> sendForgotPassword() async {
+    debugPrint('========================================');
+    debugPrint('>>> sendForgotPassword() called');
+    debugPrint('========================================');
+
+    final identifier = forgotPasswordIdentifierController.text.trim();
+
+    if (identifier.isEmpty) {
+      _showError('Please enter your phone number or email.');
+      return;
+    }
+
+    isLoading.value = true;
+    errorMessage.value = null;
+
+    try {
+      final body = <String, dynamic>{};
+
+      // Check if it's an email or phone
+      if (identifier.contains('@')) {
+        body['email'] = identifier;
+      } else {
+        body['phone'] = identifier;
+      }
+
+      final response = await ApiClient.post('auth/forgot-password', body);
+
+      isLoading.value = false;
+
+      if (response is Map) {
+        final json = Map<String, dynamic>.from(response);
+        final message = json['message'];
+        final token = json['token'];
+
+        if (token != null && token.toString().isNotEmpty) {
+          // Navigate to reset password screen with token
+          Get.toNamed(AppRoutes.resetPassword, arguments: {'token': token.toString()});
+          return;
+        }
+
+        if (message != null) {
+          Get.snackbar('Success', message.toString(), snackPosition: SnackPosition.BOTTOM);
+        }
+      }
+    } on ApiException catch (e) {
+      isLoading.value = false;
+      debugPrint('>>> Forgot password API error: ${e.message}');
+      _showError(e.message);
+    } catch (e, stackTrace) {
+      isLoading.value = false;
+      debugPrint('>>> Forgot password unexpected error: $e');
+      debugPrint('>>> Stack trace: $stackTrace');
+      _showError('Failed to send reset link. Please try again.');
+    }
+  }
+
+  // ============================================================
+  // RESET PASSWORD
+  // ============================================================
+
+  Future<void> resetPassword(String token) async {
+    debugPrint('========================================');
+    debugPrint('>>> resetPassword() called');
+    debugPrint('========================================');
+
+    final password = resetPasswordController.text;
+    final confirmPassword = resetPasswordConfirmController.text;
+
+    if (password.isEmpty || confirmPassword.isEmpty) {
+      _showError('Please fill in all fields.');
+      return;
+    }
+
+    if (password != confirmPassword) {
+      _showError('Passwords do not match.');
+      return;
+    }
+
+    if (password.length < 8) {
+      _showError('Password must be at least 8 characters.');
+      return;
+    }
+
+    isLoading.value = true;
+    errorMessage.value = null;
+
+    try {
+      final response = await ApiClient.post('auth/reset-password', {
+        'token': token,
+        'password': password,
+        'password_confirmation': confirmPassword,
+      });
+
+      isLoading.value = false;
+
+      if (response is Map) {
+        final json = Map<String, dynamic>.from(response);
+        final message = json['message'];
+
+        if (message != null) {
+          Get.snackbar('Success', message.toString(), snackPosition: SnackPosition.BOTTOM);
+        }
+      }
+
+      // Navigate to login after successful reset
+      Get.offAllNamed(AppRoutes.login);
+    } on ApiException catch (e) {
+      isLoading.value = false;
+      debugPrint('>>> Reset password API error: ${e.message}');
+      _showError(e.message);
+    } catch (e, stackTrace) {
+      isLoading.value = false;
+      debugPrint('>>> Reset password unexpected error: $e');
+      debugPrint('>>> Stack trace: $stackTrace');
+      _showError('Failed to reset password. Please try again.');
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      await ApiClient.post('logout');
+    } catch (_) {
+      // Always clear local credentials, including when the token has expired.
+    } finally {
+      await TokenStorage.clear();
+    }
+    Get.offAllNamed(AppRoutes.login);
   }
 
   // ============================================================
@@ -518,25 +653,13 @@ class AuthController extends GetxController {
     errorMessage.value = null;
 
     try {
-      // --------------------------------------------------------
-      // INITIALIZE GOOGLE
-      // --------------------------------------------------------
-
       await _googleInit;
 
       debugPrint('>>> Google Sign-In initialized');
 
-      // --------------------------------------------------------
-      // GOOGLE ACCOUNT PICKER
-      // --------------------------------------------------------
-
       final googleUser = await GoogleSignIn.instance.authenticate();
 
       debugPrint('>>> Google account selected');
-
-      // --------------------------------------------------------
-      // GOOGLE ID TOKEN
-      // --------------------------------------------------------
 
       final idToken = googleUser.authentication.idToken;
 
@@ -544,55 +667,16 @@ class AuthController extends GetxController {
         throw ApiException(500, 'Failed to get Google ID token.');
       }
 
-      debugPrint('>>> Google ID token received');
-
-      // --------------------------------------------------------
-      // FIREBASE GOOGLE CREDENTIAL
-      // --------------------------------------------------------
-
-      final credential = GoogleAuthProvider.credential(idToken: idToken);
-
-      // --------------------------------------------------------
-      // SIGN INTO FIREBASE
-      // --------------------------------------------------------
-
-      final userCredential = await _firebaseAuth.signInWithCredential(
-        credential,
-      );
-
-      debugPrint('>>> Firebase Google sign-in successful');
-
-      // --------------------------------------------------------
-      // FIREBASE ID TOKEN
-      // --------------------------------------------------------
-
-      final firebaseIdToken = await userCredential.user?.getIdToken();
-
-      if (firebaseIdToken == null || firebaseIdToken.isEmpty) {
-        throw ApiException(500, 'Failed to get Firebase ID token.');
-      }
-
-      debugPrint('>>> Firebase ID token received');
-
-      // --------------------------------------------------------
-      // SEND FIREBASE TOKEN TO LARAVEL
-      // --------------------------------------------------------
-
-      final response = await ApiClient.post('auth/firebase/verify', {
-        'id_token': firebaseIdToken,
+      // Send Google ID token directly to Laravel for verification
+      final response = await ApiClient.post('auth/google/verify', {
+        'id_token': idToken,
       });
 
-      debugPrint('>>> Laravel Firebase response: $response');
-
       if (response is! Map) {
-        throw ApiException(500, 'Invalid Firebase authentication response.');
+        throw ApiException(500, 'Invalid Google authentication response.');
       }
 
       final json = Map<String, dynamic>.from(response);
-
-      // --------------------------------------------------------
-      // SANCTUM TOKEN
-      // --------------------------------------------------------
 
       final token = json['token'];
 
@@ -605,12 +689,6 @@ class AuthController extends GetxController {
 
       await TokenStorage.saveToken(token.toString());
 
-      debugPrint('>>> Laravel Sanctum token saved');
-
-      // --------------------------------------------------------
-      // USER
-      // --------------------------------------------------------
-
       final userJson = json['user'];
 
       if (userJson is! Map) {
@@ -622,32 +700,26 @@ class AuthController extends GetxController {
 
       final user = UserModel.fromJson(Map<String, dynamic>.from(userJson));
 
-      // --------------------------------------------------------
-      // NEW ACCOUNT?
-      // --------------------------------------------------------
-
       final isNew = json['is_new'] as bool? ?? false;
 
       debugPrint('>>> Google user isNew: $isNew');
 
       isLoading.value = false;
 
-      // --------------------------------------------------------
-      // NEW GOOGLE USER
-      // --------------------------------------------------------
-
       if (isNew) {
         Get.offNamed(AppRoutes.roleSelection);
         return;
       }
 
-      // --------------------------------------------------------
-      // EXISTING GOOGLE USER
-      // --------------------------------------------------------
-
       await TokenStorage.saveRole(user.role.name);
 
       _goHome(user.role);
+    } on ApiException catch (e) {
+      isLoading.value = false;
+
+      debugPrint('>>> Google API error: ${e.message}');
+
+      _showError(e.message);
     } on Exception catch (e) {
       isLoading.value = false;
 
@@ -658,18 +730,6 @@ class AuthController extends GetxController {
       }
 
       _showError('Google sign-in failed. Please try again.');
-    } on ApiException catch (e) {
-      isLoading.value = false;
-
-      debugPrint('>>> Google API error: ${e.message}');
-
-      _showError(e.message);
-    } on FirebaseAuthException catch (e) {
-      isLoading.value = false;
-
-      debugPrint('>>> Firebase error: ${e.code}');
-
-      _showError(e.message ?? 'Firebase authentication failed.');
     } catch (e, stackTrace) {
       isLoading.value = false;
 
@@ -699,11 +759,10 @@ class AuthController extends GetxController {
       // SAVE ROLE TO LARAVEL
       // --------------------------------------------------------
 
-      final response = await ApiClient.put('profile/choose-role', {
+      await ApiClient.put('profile/choose-role', {
         'role': selectedRole.value.name,
       });
 
-      debugPrint('>>> Choose role response: $response');
 
       // --------------------------------------------------------
       // SAVE ROLE LOCALLY
@@ -774,11 +833,9 @@ class AuthController extends GetxController {
         body['farm_name'] = farmName;
       }
 
-      debugPrint('>>> Profile request: $body');
 
-      final response = await ApiClient.put('profile/setup', body);
+      await ApiClient.put('profile/setup', body);
 
-      debugPrint('>>> Profile response: $response');
 
       isLoading.value = false;
 
@@ -851,19 +908,8 @@ class AuthController extends GetxController {
     // SEND TO LARAVEL
     // ============================================================
 
-    debugPrint('========== LOCATION REQUEST ==========');
-    debugPrint('URL: profile/location');
-    debugPrint('BODY: $body');
-    debugPrint('LAT: $lat');
-    debugPrint('LNG: $lng');
-    debugPrint('PROVINCE: $province');
-    debugPrint('DISTRICT: $district');
-    debugPrint('COMMUNE: $commune');
-
     try {
-      final response = await ApiClient.put('profile/location', body);
-      debugPrint('========== LOCATION RESPONSE ==========');
-      debugPrint('${response}');
+      await ApiClient.put('profile/location', body);
 
       errorMessage.value = null;
 
@@ -873,10 +919,6 @@ class AuthController extends GetxController {
 
       Get.offAllNamed(AppRoutes.farmerHome);
     } on ApiException catch (e) {
-      debugPrint('========== API ERROR ==========');
-      debugPrint('MESSAGE: ${e.message}');
-      debugPrint('ERROR: $e');
-
       errorMessage.value = e.message;
     } catch (e) {
       

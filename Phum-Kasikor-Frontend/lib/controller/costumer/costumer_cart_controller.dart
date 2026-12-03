@@ -26,6 +26,12 @@ class CartItem {
 }
 
 class CartController extends GetxController {
+  @override
+  void onInit() {
+    super.onInit();
+    fetchCart();
+  }
+
   // ============================================================
   // SERVICE
   // ============================================================
@@ -42,6 +48,8 @@ class CartController extends GetxController {
 
   final RxBool isLoading =
       false.obs;
+
+  final RxString errorMessage = ''.obs;
 
   final RxBool isUpdating =
       false.obs;
@@ -333,9 +341,30 @@ class CartController extends GetxController {
     }
   }
 
-  // ============================================================
-  // TOTAL ITEMS
-  // ============================================================
+  Future<void> fetchCart() async {
+    try {
+      isLoading.value = true;
+      errorMessage.value = '';
+      final json = await _service.getCart();
+      final serverItems = (json['items'] as List? ?? []);
+      items.clear();
+      for (final raw in serverItems) {
+        if (raw is! Map) continue;
+        final m = Map<String, dynamic>.from(raw);
+        items.add(CartItem(
+          product: m['product'],
+          quantity: (m['quantity'] as num?)?.toInt() ?? 1,
+          cartItemId: _toInt(m['id']),
+        ));
+      }
+      items.refresh();
+    } catch (e) {
+      errorMessage.value = _cleanError(e);
+      Get.snackbar('Cart Error', _cleanError(e), snackPosition: SnackPosition.BOTTOM);
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
   int get totalItems {
     return items.fold(
